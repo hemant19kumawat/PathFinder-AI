@@ -1,0 +1,27 @@
+{
+  "name": "career-guidance-server",
+  "version": "1.0.0",
+  "description": "AI-Powered Career Guidance Backend (Express, MongoDB, JWT, LangGraph.js, Groq AI, RAG)",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "seed": "node src/seeds/seedCareers.js",
+    "seed:kb": "node src/seeds/seedKnowledgeBase.js"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.4",
+    "@langchain/langgraph": "^1.7.8",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "groq-sdk": "^1.6.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "morgan": "^1.10.0"
+  }
+}
