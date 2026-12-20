@@ -9,9 +9,9 @@ function tokenize(text) {
 }
 
 function keywordScore(queryTokens, doc, educationStage) {
-  const titleText = doc.title.toLowerCase();
-  const tagText = (doc.tags || []).join(' ').toLowerCase();
-  const bodyText = doc.content.toLowerCase();
+  const titleText = String(doc.title || '').toLowerCase();
+  const tagText = (Array.isArray(doc.tags) ? doc.tags : []).join(' ').toLowerCase();
+  const bodyText = String(doc.content || '').toLowerCase();
 
   let score = 0;
   for (const token of queryTokens) {
@@ -20,27 +20,34 @@ function keywordScore(queryTokens, doc, educationStage) {
     if (bodyText.includes(token)) score += 1;
   }
 
-  if (educationStage && (doc.educationStages || []).includes(educationStage)) {
+  if (educationStage && Array.isArray(doc.educationStages) && doc.educationStages.includes(educationStage)) {
     score += 3;
   }
 
   return score;
 }
 
-export async function retrieveRelevantKnowledge({ query, memoryContext = {}, limit = 4 }) {
+export async function retrieveRelevantKnowledge({ query, memoryContext = {}, limit = 3 }) {
   const chunks = await KnowledgeChunk.find().lean();
   if (chunks.length === 0) {
     return [];
   }
 
+  const safeMemory = memoryContext || {};
+  const interests = Array.isArray(safeMemory.interests)
+    ? safeMemory.interests.join(' ')
+    : typeof safeMemory.interests === 'string'
+    ? safeMemory.interests
+    : '';
+
   const enrichedQuery = [
     query,
-    memoryContext.currentQualification || '',
-    memoryContext.educationStage || '',
-    (memoryContext.interests || []).join(' '),
-    memoryContext.preferredDirection || '',
-    memoryContext.budgetConstraint || '',
-    memoryContext.careerGoals || '',
+    safeMemory.currentQualification || '',
+    safeMemory.educationStage || '',
+    interests,
+    safeMemory.preferredDirection || '',
+    safeMemory.budgetConstraint || '',
+    safeMemory.careerGoals || '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -49,7 +56,7 @@ export async function retrieveRelevantKnowledge({ query, memoryContext = {}, lim
   const scored = chunks
     .map((doc) => ({
       doc,
-      score: keywordScore(queryTokens, doc, memoryContext.educationStage),
+      score: keywordScore(queryTokens, doc, safeMemory.educationStage),
     }))
     .sort((a, b) => b.score - a.score);
 

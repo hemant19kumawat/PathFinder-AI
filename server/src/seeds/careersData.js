@@ -430,6 +430,7 @@ export const careersSeedData = [
       },
     ],
     officialLinks: [
+      { label: 'ICAI Student Registration (Self Service Portal)', url: 'https://eservices.icai.org', authority: 'Institute of Chartered Accountants of India' },
       { label: 'ICAI Official Website', url: 'https://www.icai.org', authority: 'Institute of Chartered Accountants of India' },
       { label: 'ICAI Board of Studies Knowledge Portal', url: 'https://boslive.icai.org', authority: 'ICAI' },
     ],

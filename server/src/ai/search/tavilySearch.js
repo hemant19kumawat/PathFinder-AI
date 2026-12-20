@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { logSafeError } from '../../utils/safeLogger.js';
 
 const PLACEHOLDER_TAVILY_KEYS = new Set(['', 'MY_TAVILY_API_KEY', 'YOUR_TAVILY_API_KEY']);
 
@@ -47,12 +48,14 @@ export async function searchTavily({ userMessage, memoryContext = {}, maxResults
         query: buildSearchQuery(userMessage, memoryContext),
         search_depth: 'basic',
         max_results: maxResults,
+        exclude_domains: ['aakash.ac.in', 'allen.ac.in', 'motion.ac.in', 'shiksha.com', 'collegedunia.com'],
         include_answer: false,
       }),
       signal: controller.signal,
     });
 
     if (!response.ok) {
+      logSafeError('TavilyHTTP', new Error(`HTTP ${response.status}`));
       return {
         used: false,
         results: [],
@@ -79,6 +82,7 @@ export async function searchTavily({ userMessage, memoryContext = {}, maxResults
       error: '',
     };
   } catch (err) {
+    logSafeError('TavilyFetch', err);
     return {
       used: false,
       results: [],

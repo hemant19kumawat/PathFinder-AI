@@ -7,8 +7,10 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "test": "node --test tests/*.test.js",
     "seed": "node src/seeds/seedCareers.js",
-    "seed:kb": "node src/seeds/seedKnowledgeBase.js"
+    "seed:kb": "node src/seeds/seedKnowledgeBase.js",
+    "seed:portals": "node src/seeds/seedOfficialPortals.js"
   },
   "dependencies": {
     "@langchain/core": "^1.5.4",

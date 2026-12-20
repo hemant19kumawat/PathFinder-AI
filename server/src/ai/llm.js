@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import { env } from '../config/env.js';
+import { logSafeError } from '../utils/safeLogger.js';
 
 const PLACEHOLDER_GROQ_KEYS = new Set(['', 'MY_GROQ_API_KEY', 'YOUR_GROQ_API_KEY']);
 
@@ -126,12 +127,26 @@ export async function invokeGroqChat({
     { role: 'user', content: String(userMessage) },
   ];
 
-  const completion = await client.chat.completions.create({
+  const requestPayload = {
     model,
     messages,
     temperature: 0.35,
-    max_tokens: 1800,
-  });
+    max_tokens: 850,
+    ...(String(model).toLowerCase().includes('qwen') ? { reasoning_effort: 'none' } : {}),
+  };
+
+  let completion;
+  try {
+    completion = await client.chat.completions.create(requestPayload);
+  } catch (err) {
+    // If a custom Groq model rejects reasoning_effort, retry cleanly without it
+    if (requestPayload.reasoning_effort && err?.status === 400 && String(err?.message || '').includes('reasoning_effort')) {
+      delete requestPayload.reasoning_effort;
+      completion = await client.chat.completions.create(requestPayload);
+    } else {
+      throw err;
+    }
+  }
 
   const rawContent = completion?.choices?.[0]?.message?.content;
   const cleaned = stripThinkingTags(rawContent);
@@ -147,6 +162,57 @@ export async function invokeGroqChat({
     content: cleaned,
     modelUsed: completion.model || model,
   };
+}
+
+export async function invokeGroqJson({
+  systemPrompt,
+  userMessage,
+  model = env.groqModel,
+  maxTokens = 240,
+}) {
+  if (!isGroqConfigured()) {
+    const err = new Error('Groq API key is not configured.');
+    err.code = 'MISSING_API_KEY';
+    throw err;
+  }
+
+  const client = createGroqClient();
+  const payload = {
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: String(userMessage) },
+    ],
+    temperature: 0.1,
+    max_tokens: maxTokens,
+    response_format: { type: 'json_object' },
+    ...(String(model).toLowerCase().includes('qwen') ? { reasoning_effort: 'none' } : {}),
+  };
+
+  let completion;
+  try {
+    completion = await client.chat.completions.create(payload);
+  } catch (err) {
+    if (
+      payload.reasoning_effort &&
+      err?.status === 400 &&
+      String(err?.message || '').includes('reasoning_effort')
+    ) {
+      delete payload.reasoning_effort;
+      completion = await client.chat.completions.create(payload);
+    } else {
+      throw err;
+    }
+  }
+
+  const rawContent = stripThinkingTags(completion?.choices?.[0]?.message?.content);
+  if (!rawContent) {
+    const emptyErr = new Error('Empty JSON response from Groq');
+    emptyErr.code = 'EMPTY_RESPONSE';
+    throw emptyErr;
+  }
+
+  return JSON.parse(rawContent);
 }
 
 export async function checkGroqStatus() {
@@ -177,6 +243,7 @@ export async function checkGroqStatus() {
     };
   } catch (err) {
     const classified = classifyGroqError(err);
+    logSafeError('GroqStatusCheck', err);
     return {
       provider: 'groq',
       configured: true,

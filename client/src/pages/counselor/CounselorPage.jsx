@@ -25,8 +25,120 @@ const STARTER_PROMPTS = [
   'I just passed Class 10 and want low-budget technical career options. What should I consider?',
   'Compare Software Engineering vs Data Science after 12th PCM with pros and cons.',
   'Create a step-by-step career roadmap for Chartered Accountancy (CA) after 12th.',
-  'Mujhe 12th ke baad affordable career options aur government portals ke baare me batao.',
+  'Give me the official website of Rajasthan Technical University or NIMCET.',
 ];
+
+function sanitizeHttpUrl(rawUrl) {
+  try {
+    const cleaned = String(rawUrl || '').trim();
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function renderInlineMarkdown(text, isUser) {
+  // Matches: [label](url) | **bold** | `code` | bare https://... URL
+  const tokenRegex = /(\[[^\]\n]+\]\([^)\s\n]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>)"]+)/g;
+  const segments = String(text || '').split(tokenRegex);
+
+  return segments.map((segment, idx) => {
+    if (!segment) return null;
+
+    // 1. Markdown hyperlink: [label](url)
+    const mdLinkMatch = segment.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+    if (mdLinkMatch) {
+      const label = mdLinkMatch[1].trim();
+      const safeUrl = sanitizeHttpUrl(mdLinkMatch[2]);
+      if (!safeUrl) {
+        return <span key={idx}>{label}</span>;
+      }
+
+      const isOfficialButton =
+        !isUser && /^(visit\s+official|register\s+on\s+official|apply\s+on\s+official)/i.test(label);
+      if (isOfficialButton) {
+        return (
+          <a
+            key={idx}
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="orbiz-btn-primary mt-1.5 inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold no-underline"
+          >
+            {label}
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        );
+      }
+
+      return (
+        <a
+          key={idx}
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`inline-flex items-center gap-1 font-semibold underline underline-offset-2 ${
+            isUser ? 'text-white hover:text-indigo-100' : 'text-[#5B52F6] hover:text-[#4338CA]'
+          }`}
+        >
+          {label}
+          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </a>
+      );
+    }
+
+    // 2. Bold: **text**
+    if (segment.startsWith('**') && segment.endsWith('**') && segment.length > 4) {
+      return <strong key={idx}>{segment.slice(2, -2)}</strong>;
+    }
+
+    // 3. Inline code: `code`
+    if (segment.startsWith('`') && segment.endsWith('`') && segment.length > 2) {
+      return (
+        <code
+          key={idx}
+          className={`rounded px-1.5 py-0.5 font-mono text-xs ${
+            isUser ? 'bg-white/20 text-white' : 'bg-[#EEF0FA] text-[#4C43E8]'
+          }`}
+        >
+          {segment.slice(1, -1)}
+        </code>
+      );
+    }
+
+    // 4. Bare URL fallback: https://...
+    if (/^https?:\/\//i.test(segment)) {
+      const trailingPunctMatch = segment.match(/^(.*?)([.,;!?]+)$/);
+      const urlPart = trailingPunctMatch ? trailingPunctMatch[1] : segment;
+      const trailing = trailingPunctMatch ? trailingPunctMatch[2] : '';
+      const safeUrl = sanitizeHttpUrl(urlPart);
+      if (!safeUrl) return segment;
+
+      return (
+        <span key={idx}>
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1 font-semibold underline underline-offset-2 ${
+              isUser ? 'text-white hover:text-indigo-100' : 'text-[#5B52F6] hover:text-[#4338CA]'
+            }`}
+          >
+            {urlPart}
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </a>
+          {trailing}
+        </span>
+      );
+    }
+
+    return <span key={idx}>{segment}</span>;
+  });
+}
 
 function FormattedMessage({ content, isUser }) {
   const lines = String(content || '').split('\n');
@@ -35,36 +147,43 @@ function FormattedMessage({ content, isUser }) {
       {lines.map((line, i) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={i} className="h-1" />;
+        if (/^-{3,}$/.test(trimmed)) {
+          return <hr key={i} className="my-2 border-slate-200" />;
+        }
 
-        const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((segment, idx) => {
-          if (segment.startsWith('**') && segment.endsWith('**')) {
-            return <strong key={idx}>{segment.slice(2, -2)}</strong>;
-          }
-          if (segment.startsWith('`') && segment.endsWith('`')) {
-            return (
-              <code
-                key={idx}
-                className={`rounded px-1.5 py-0.5 font-mono text-xs ${
-                  isUser ? 'bg-white/20 text-white' : 'bg-[#EEF0FA] text-[#4C43E8]'
-                }`}
-              >
-                {segment.slice(1, -1)}
-              </code>
-            );
-          }
-          return segment;
-        });
+        // Headings: # / ## / ###
+        const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+        if (headingMatch) {
+          return (
+            <h4 key={i} className="font-display pt-1 text-sm font-bold">
+              {renderInlineMarkdown(headingMatch[1], isUser)}
+            </h4>
+          );
+        }
 
-        if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        // Bullet lists: - or *
+        const bulletMatch = trimmed.match(/^[-*]\s+(.+)$/);
+        if (bulletMatch) {
           return (
             <div key={i} className="flex items-start gap-2 pl-2">
               <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60" />
-              <span>{parts}</span>
+              <span>{renderInlineMarkdown(bulletMatch[1], isUser)}</span>
             </div>
           );
         }
 
-        return <p key={i}>{parts}</p>;
+        // Numbered lists: 1. ...
+        const orderedMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+        if (orderedMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="font-semibold opacity-80">{orderedMatch[1]}</span>
+              <span>{renderInlineMarkdown(orderedMatch[2], isUser)}</span>
+            </div>
+          );
+        }
+
+        return <p key={i}>{renderInlineMarkdown(trimmed, isUser)}</p>;
       })}
     </div>
   );
@@ -508,44 +627,59 @@ export default function CounselorPage() {
                       >
                         <FormattedMessage content={msg.content} isUser={isUser} />
 
-                        {!isUser && msg.sources?.length > 0 && (
-                          <div className="mt-3 border-t border-slate-100 pt-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                Verified Sources Retrieved
-                              </p>
-                              {msg.webSearchUsed && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[#5B52F6]/10 px-2 py-0.5 text-[10px] font-semibold text-[#5B52F6]">
-                                  <Globe className="h-2.5 w-2.5" />
-                                  Live Web Search Used
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {msg.sources.map((src, sIdx) =>
-                                src.url ? (
-                                  <a
-                                    key={sIdx}
-                                    href={src.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-full border border-[#5B52F6]/20 bg-[#5B52F6]/6 px-2.5 py-1 text-[11px] font-semibold text-[#5B52F6] hover:bg-[#5B52F6]/12"
-                                  >
-                                    {src.title}
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                ) : (
-                                  <span
-                                    key={sIdx}
-                                    className="rounded-full border border-[#E5E7F0] bg-[#F7F8FC] px-2.5 py-1 text-[11px] text-slate-600"
-                                  >
-                                    {src.title}
+                        {!isUser && msg.sources?.length > 0 && (() => {
+                          const allOfficialVerified = msg.sources.every((s) =>
+                            String(s.authority || '').startsWith('Verified Official')
+                          );
+                          const hasGeneralWeb = msg.sources.some((s) =>
+                            String(s.authority || '').includes('Live Web Search')
+                          );
+                          const sourceHeading = allOfficialVerified
+                            ? 'Official Verified Source'
+                            : hasGeneralWeb
+                            ? 'Sources Referenced'
+                            : 'Career Knowledge Sources';
+
+                          return (
+                            <div className="mt-3 border-t border-slate-100 pt-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  {sourceHeading}
+                                </p>
+                                {msg.webSearchUsed && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#5B52F6]/10 px-2 py-0.5 text-[10px] font-semibold text-[#5B52F6]">
+                                    <Globe className="h-2.5 w-2.5" />
+                                    Live Web Search Used
                                   </span>
-                                )
-                              )}
+                                )}
+                              </div>
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {msg.sources.map((src, sIdx) => {
+                                  const safeSourceUrl = sanitizeHttpUrl(src.url);
+                                  return safeSourceUrl ? (
+                                    <a
+                                      key={sIdx}
+                                      href={safeSourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-full border border-[#5B52F6]/20 bg-[#5B52F6]/6 px-2.5 py-1 text-[11px] font-semibold text-[#5B52F6] hover:bg-[#5B52F6]/12"
+                                    >
+                                      {src.title}
+                                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                    </a>
+                                  ) : (
+                                    <span
+                                      key={sIdx}
+                                      className="rounded-full border border-[#E5E7F0] bg-[#F7F8FC] px-2.5 py-1 text-[11px] text-slate-600"
+                                    >
+                                      {src.title}
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {!isUser && ttsSupported && (
                           <div className="mt-2 flex justify-end">

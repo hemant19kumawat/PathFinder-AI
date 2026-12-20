@@ -1,12 +1,14 @@
+import { logSafeError, redactSecrets } from '../utils/safeLogger.js';
+
 export function notFound(req, res) {
   res.status(404).json({
     message: `Route not found: ${req.method} ${req.originalUrl}`,
   });
 }
 
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
   let statusCode = err.statusCode || 500;
-  let message = err.message || 'Internal Server Error';
+  let message = redactSecrets(err.message || 'Internal Server Error');
 
   if (err.name === 'ValidationError') {
     statusCode = 400;
@@ -23,11 +25,10 @@ export function errorHandler(err, _req, res, _next) {
   }
 
   if (statusCode >= 500) {
-    console.error(err);
+    logSafeError(`${req.method} ${req.originalUrl}`, err);
   }
 
   res.status(statusCode).json({
     message,
-    ...(process.env.NODE_ENV === 'development' && statusCode >= 500 ? { stack: err.stack } : {}),
   });
 }
